@@ -1,0 +1,27 @@
+{
+	"$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
+	"type": "connection",
+	"id": "lumens-visca",
+	"name": "lumens-visca",
+	"shortname": "Camera",
+	"description": "Controls Lumens cameras with VISCA over IP",
+	"version": "0.0.0",
+	"license": "MIT",
+	"repository": "git+https://github.com/bitfocus/companion-module-lumens-visca.git",
+	"bugs": "https://github.com/bitfocus/companion-module-lumens-visca/issues",
+	"maintainers": [
+		{
+			"name": "Lumens Team"
+		}
+	],
+	"runtime": {
+		"type": "node26",
+		"api": "nodejs-ipc",
+		"apiVersion": "0.0.0",
+		"entrypoint": "../src/main.js"
+	},
+	"legacyIds": [],
+	"manufacturer": "Lumens",
+	"products": ["PTZ Camera", "Box Camera", "Tracking Camera"],
+	"keywords": ["Camera", "Lumens", "VISCA", "PTZ"]
+}

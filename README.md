@@ -1,25 +1,16 @@
 # companion-module-lumens-visca
 
-See HELP.md and LICENSE
+Bitfocus Companion module for Lumens cameras, using VISCA over IP.
 
-**V1.0.0**
--initial release
--support products:
-"VC-A50P",
-"VC-A61P",
-"VC-A71P",
-"VC-BC301P",
-"VC-BC601P/VC-BC701P",
+See [HELP.md](./companion/HELP.md), [CHANGELOG.md](./companion/CHANGELOG.md) and [LICENSE](./LICENSE).
 
-**V1.0.1**
--added to support "VC-TR1" Camera.
+## Development
 
-**V2.0.0**
--change the product catalog as (product group)
-"PTZ Camera",
-"Box Camera",
-"Tracking Camera"
+Requires Node.js 26 and Yarn 4 (via corepack).
 
-**V3.0.0**
--add the module version number in the HELP.md
--turn on some actions/presets for "Tracking Camera"
+```sh
+yarn install
+yarn format    # prettier
+yarn test
+yarn package   # build the module package
+```
