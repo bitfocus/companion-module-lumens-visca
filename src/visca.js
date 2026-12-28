@@ -1,0 +1,155 @@
+import { InstanceStatus, UDPHelper } from '@companion-module/base'
+
+const TYPE_COMMAND = 0x01
+const TYPE_CONTROL = 0x02
+
+/** VISCA over IP: type, payload length and sequence number, then the payload */
+export function buildPacket(type, sequence, payload) {
+	const header = Buffer.alloc(8)
+	header.writeUInt8(type, 0)
+	header.writeUInt16BE(payload.length, 2)
+	header.writeUInt32BE(sequence, 4)
+	return Buffer.concat([header, Buffer.from(payload)])
+}
+
+const move =
+	(pan, tilt) =>
+	({ panSpeed, tiltSpeed }) => [0x06, 0x01, panSpeed, tiltSpeed, pan, tilt]
+
+/** Command bodies, keyed by action id. The camera address goes before them and 0xff after. */
+export const COMMANDS = {
+	powerOn: [0x04, 0x00, 0x02],
+	powerOff: [0x04, 0x00, 0x03],
+	menuOnOff: [0x06, 0x06, 0x10],
+	menuEnter: [0x7e, 0x01, 0x02, 0x00, 0x01],
+	menuUp: [0x06, 0x01, 0x01, 0x01, 0x03, 0x01],
+	menuDown: [0x06, 0x01, 0x01, 0x01, 0x03, 0x02],
+	menuLeft: [0x06, 0x01, 0x01, 0x01, 0x01, 0x03],
+	menuRight: [0x06, 0x01, 0x01, 0x01, 0x02, 0x03],
+	tallyModeRed: [0x7e, 0x01, 0x0a, 0x01, 0x05],
+	tallyModeGreen: [0x7e, 0x01, 0x0a, 0x01, 0x06],
+	tallyModeYellow: [0x7e, 0x01, 0x0a, 0x01, 0x07],
+	tallyLampOn: [0x7e, 0x01, 0x0a, 0x00, 0x02],
+	tallyLampOff: [0x7e, 0x01, 0x0a, 0x00, 0x03],
+
+	up: move(0x03, 0x01),
+	down: move(0x03, 0x02),
+	left: move(0x01, 0x03),
+	right: move(0x02, 0x03),
+	upLeft: move(0x01, 0x01),
+	upRight: move(0x02, 0x01),
+	downLeft: move(0x01, 0x02),
+	downRight: move(0x02, 0x02),
+	stop: [0x06, 0x01, 0x01, 0x01, 0x03, 0x03],
+	home: [0x06, 0x04],
+	reset: [0x06, 0x05],
+
+	zoomS: [0x04, 0x07, 0x00],
+	zoomI: ({ speed }) => [0x04, 0x07, 0x20 + speed],
+	zoomO: ({ speed }) => [0x04, 0x07, 0x30 + speed],
+	focusS: [0x04, 0x08, 0x00],
+	focusF: ({ speed }) => [0x04, 0x08, 0x20 + speed],
+	focusN: ({ speed }) => [0x04, 0x08, 0x30 + speed],
+	focusM_AF: [0x04, 0x38, 0x02],
+	focusM_MF: [0x04, 0x38, 0x03],
+	focusOpaf: [0x04, 0x18, 0x01],
+
+	expModeAuto: [0x04, 0x39, 0x00],
+	expModeManu: [0x04, 0x39, 0x03],
+	expModeShutterPri: [0x04, 0x39, 0x0a],
+	expModeIrisPri: [0x04, 0x39, 0x0b],
+	shutU: [0x04, 0x0a, 0x02],
+	shutD: [0x04, 0x0a, 0x03],
+	irisU: [0x04, 0x0b, 0x02],
+	irisD: [0x04, 0x0b, 0x03],
+	gainU: [0x04, 0x0c, 0x02],
+	gainD: [0x04, 0x0c, 0x03],
+	expCompOn: [0x04, 0x3e, 0x02],
+	expCompOff: [0x04, 0x3e, 0x03],
+	expCompUp: [0x04, 0x0e, 0x02],
+	expCompDown: [0x04, 0x0e, 0x03],
+	backLightOn: [0x04, 0x33, 0x02],
+	backLightOff: [0x04, 0x33, 0x03],
+
+	wbModeAuto: [0x04, 0x35, 0x00],
+	wbModeOnePush: [0x04, 0x35, 0x03],
+	wbModeManual: [0x04, 0x35, 0x05],
+	onePushWB: [0x04, 0x10, 0x05],
+	wbRGainU: [0x04, 0x03, 0x02],
+	wbRGainD: [0x04, 0x03, 0x03],
+	wbBGainU: [0x04, 0x04, 0x02],
+	wbBGainD: [0x04, 0x04, 0x03],
+
+	imageModeDefault: [0x04, 0x3f, 0x04, 0x00],
+	imageModeCustom: [0x04, 0x3f, 0x04, 0x01],
+	brightU: [0x04, 0x0d, 0x02],
+	brightD: [0x04, 0x0d, 0x03],
+	sharpU: [0x04, 0x02, 0x02],
+	sharpD: [0x04, 0x02, 0x03],
+
+	savePset: ({ val }) => [0x04, 0x3f, 0x01, val],
+	recallPset: ({ val }) => [0x04, 0x3f, 0x02, val],
+
+	mirrorOn: [0x04, 0x61, 0x02],
+	mirrorOff: [0x04, 0x61, 0x03],
+	flipOn: [0x04, 0x66, 0x02],
+	flipOff: [0x04, 0x66, 0x03],
+	mirrorFlipOn: [0x04, 0x67, 0x02],
+	mirrorFlipOff: [0x04, 0x67, 0x03],
+
+	// Tracking cameras switch tracking by recalling presets 80 and 81
+	autoTrackingOn: [0x04, 0x3f, 0x02, 80],
+	autoTrackingOff: [0x04, 0x3f, 0x02, 81],
+}
+
+export class LumensCamera {
+	#udp
+	#address
+	#sequence = 0
+	#events
+
+	/**
+	 * @param {{ host: string, port: number, address: number }} options address is 0x81 to 0x88
+	 * @param {{ onStatus: Function, onLog: Function }} events
+	 */
+	constructor({ host, port, address }, events) {
+		this.#address = address
+		this.#events = events
+		this.#udp = new UDPHelper(host, port)
+		this.#udp.on('status_change', (status, message) => events.onStatus(status, message))
+		this.#udp.on('error', (err) => events.onStatus(InstanceStatus.ConnectionFailure, err.message))
+		this.#udp.on('data', (data) => events.onLog('debug', `Received ${data.toString('hex')}`))
+
+		// The camera expects the sequence to start again after this
+		this.#write(buildPacket(TYPE_CONTROL, 0, [0x01]))
+		this.#sendCommand([0x88, 0x30, address - 0x80, 0xff])
+	}
+
+	run(command, options) {
+		const body = COMMANDS[command]
+		// Expressions can give numbers as text
+		const numbers = Object.fromEntries(Object.entries(options).map(([id, value]) => [id, Number(value)]))
+		this.#sendCommand([this.#address, 0x01, ...(typeof body === 'function' ? body(numbers) : body), 0xff])
+	}
+
+	destroy() {
+		this.#udp.destroy()
+	}
+
+	#sendCommand(payload) {
+		this.#sequence = (this.#sequence + 1) % 0xffffffff
+		this.#write(buildPacket(TYPE_COMMAND, this.#sequence, payload))
+	}
+
+	#write(packet) {
+		this.#events.onLog('debug', `Sending ${packet.toString('hex')}`)
+		this.#udp.sendAsync(packet).then(
+			() => this.#reportSend(InstanceStatus.Ok),
+			(err) => this.#reportSend(InstanceStatus.ConnectionFailure, err.message),
+		)
+	}
+
+	#reportSend(status, message) {
+		if (!this.#udp.isDestroyed) this.#events.onStatus(status, message)
+	}
+}
